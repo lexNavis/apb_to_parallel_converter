@@ -1,0 +1,113 @@
+module apb_slave (
+	// Clock signal
+	input logic clk,
+	// Resets the registers
+	input logic rst_n,
+	// Shows, if master is going
+	// to perform transaction
+	input logic psel,
+	// Signal of getting ready for
+	// transaction
+	input logic penable,
+	// 1 for write operation
+	// 0 for reading
+	input logic pwrite,
+	// Shows if MEM of the device is full
+	input logic busy_from_ctrl,
+	// Bus address line
+	input logic [7:0] paddr,
+	// Bus write data line
+	input logic [15:0] pwdata,
+	// Bus read data line
+	output logic [15:0] prdata,
+	// Slave ready for recieving/sending data
+	output logic pready,
+	// Signal for end of data sequence
+	output logic start_req,
+	// Type of read/write command
+	output logic [1:0] cmd_out,
+	// Transfer address to the device
+	logic [7:0]		addr_out;
+	// Transfer data to the device
+	logic [15:0] 	data_out;
+	// Error with dealing with transaction
+	output logic pslverr
+);
+	// Inner register for storing address
+	logic [7:0]		ADDR_REG;
+	// Inner register for storing data
+	logic [15:0] 	DATA_REG;
+	// Inner register for storing command
+	logic [1:0]		CMD_REG;
+	// Inner register for storing status
+	logic				STATUS_REG;
+	// Inner register for checking data sequence
+	logic				CTRL_REG;
+	
+	// Writing into registers on positive clock edge
+	// or at negative reset signal
+	always_ff@(posedge clk or negedge rst_n) begin
+		// Is Reset drop all registers
+		if (!rst_n) begin
+			ADDR_REG <= 8'b0;
+			DATA_REG <= 16'b0;
+			CMD_REG <= 2'b0;
+			STATUS_REG <= 1'b0;
+			CTRL_REG <= 1'b0;
+		end else begin
+			// When master and slave are ready for write transaction
+			if (psel && penable && pwrite && pready &&!pslverr) begin
+				case(paddr)
+					8'h04: CTRL_REG <= pwdata[0];
+					8'h08: ADDR_REG <= pwdata[7:0];
+					8'h0C: CMD_REG <= pwdata[1:0];
+					8'h10: DATA_REG <= pwdata[15:0];
+				endcase
+			end
+			STATUS_REG <= busy_from_ctrl;
+		end
+	end
+	
+	always_comb begin
+		// If it is a read operation, slave simply puts data on prdata bus
+		if(!pwrite) begin
+			case(paddr)
+				8'h00: prdata = {15'b0, STATUS_REG};
+				8'h08: prdata = {8'b0, ADDR_REG};
+				8'h0C: prdata = {14'b0, CMD_REG};
+				8'h10: prdata = DATA_REG;
+				default: prdata = 16'b0;
+			endcase
+		end
+		else
+		// Otherwise, it is not used;
+			prdata = 16'b0;
+	end
+	
+	always_comb begin
+		// We cannot write in status register (because we do not know the state of converter)
+		if ((psel && penable && pwrite && paddr == 8'h00) ||
+		// And we cannot read the control register (we do not need to)
+			 (psel && penable && !pwrite && paddr == 8'h04)
+		) begin
+		// This causes slave error
+			pslverr = 1;
+		end
+		else
+			pslverr = 0;
+	end
+	
+	// Is is said that slave is always ready, everytime master sets penable
+	always_comb begin
+		pready = psel & penable;
+	end	
+	
+	always_comb begin
+		cmd_out = CMD_REG;
+		start_req = CTRL_REG;
+		addr_out = ADDR_REG;
+		data_out = DATA_REG;
+	end
+			
+
+endmodule

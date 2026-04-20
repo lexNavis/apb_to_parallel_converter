@@ -1,0 +1,63 @@
+# Quartus II generated files
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+hwle/            # для HLS проектов
+.qsys_edit/
+.sopc_builder/
+*.qws
+*.qdf
+*.qarlog
+*.sld
+*.sof
+*.pof
+*.jdi
+*.pin
+*.done
+*.summary
+*.rpt
+*.smsg
+*.summary
+*.sld
+*.sof
+*.cdf
+*.bak
+*.orig
+*.log
+
+# Archive and backup files
+*.zip
+*.tar
+*.gz
+*.bz2
+*.7z
+*.rar
+
+# Waveform files
+*.wlf
+*.vcd
+*.vpd
+*.evcd
+
+# Simulation files (ModelSim/Questa)
+work/
+*.vstf
+*.wlf
+transcript
+vsim.wlf
+modelsim.ini
+vlog.opt
+vsim.opt
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.swp
+*~
