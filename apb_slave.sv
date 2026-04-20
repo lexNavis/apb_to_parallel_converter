@@ -27,9 +27,9 @@ module apb_slave (
 	// Type of read/write command
 	output logic [1:0] cmd_out,
 	// Transfer address to the device
-	logic [7:0]		addr_out;
+	output logic [7:0]		addr_out,
 	// Transfer data to the device
-	logic [15:0] 	data_out;
+	output logic [15:0] 	data_out,
 	// Error with dealing with transaction
 	output logic pslverr
 );
@@ -85,16 +85,25 @@ module apb_slave (
 	end
 	
 	always_comb begin
-		// We cannot write in status register (because we do not know the state of converter)
-		if ((psel && penable && pwrite && paddr == 8'h00) ||
-		// And we cannot read the control register (we do not need to)
-			 (psel && penable && !pwrite && paddr == 8'h04)
-		) begin
-		// This causes slave error
-			pslverr = 1;
+		// If transaction is active
+		if (psel && penable) begin
+			// We cannot write in status register (because we do not know the state of converter)
+			if ((pwrite && paddr == 8'h00) ||
+			// And we cannot read the control register (we do not need to)
+				 (!pwrite && paddr == 8'h04) ||
+			// Or we try to read/write from invalid address
+				 (paddr != 8'h00 && paddr != 8'h04 && paddr != 8'h08 && paddr != 8'h0C && paddr != 8'h10)
+			) begin
+			// This causes slave error
+				pslverr = 1;
+			end
+			else
+				pslverr = 0;
 		end
-		else
-			pslverr = 0;
+		// If not active, then its ok
+		else begin
+        pslverr = 0;
+		end
 	end
 	
 	// Is is said that slave is always ready, everytime master sets penable
