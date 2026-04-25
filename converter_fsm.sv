@@ -39,6 +39,7 @@ module converter_fsm (
     EXEC_READ,          // обычное чтение (1 слово)
     EXEC_STREAM_WRITE,  // потоковая запись (4 слова из ОЗУ)
     EXEC_STREAM_READ,   // потоковое чтение (4 слова в ОЗУ)
+	 STREAM_NEXT,
     DONE
 	} state_t;
 	
@@ -113,49 +114,36 @@ module converter_fsm (
 					end
 				end
 				EXEC_STREAM_WRITE: begin
-					apb_busy_o <= 1'b1;
-					 
-					 // Выставляем адрес ОЗУ
-					 ram_addr <= word_cnt;
-					 ram_wr_en <= 1'b0;  // чтение
-					 
-					 // Запускаем parallel_master с данными из ОЗУ
-					 parallel_req_o   <= 1'b1;
-					 parallel_wr_o    <= 1'b1;
-					 parallel_addr_o  <= apb_addr_i + word_cnt;  // или просто apb_addr_i
-					 parallel_wdata_o <= ram_rdata;
-					 
-					 if (parallel_done_i) begin
-						  parallel_req_o <= 1'b0;
-						  if (word_cnt == 2'd3) begin
-								// Все 4 слова переданы
-								state <= DONE;
-						  end else begin
-								// Ещё есть слова
-								word_cnt <= word_cnt + 1'b1;
-						  end
+					 apb_busy_o <= 1'b1;
+					 ram_addr   <= word_cnt;
+					 ram_wr_en  <= 1'b0;
+
+					if (parallel_done_i) begin
+						 parallel_req_o <= 1'b0;
+						 state <= STREAM_NEXT;
+					end else if (!parallel_req_o) begin
+						 // Мастер ещё не запущен — запускаем
+						 parallel_req_o   <= 1'b1;
+						 parallel_wr_o    <= 1'b1;
+						 parallel_addr_o  <= apb_addr_i + word_cnt;
+						 parallel_wdata_o <= ram_rdata;
 					end
 				end
-				EXEC_STREAM_READ: begin
-					 apb_busy_o <= 1'b1;
-					
-					 ram_addr <= word_cnt;
-					 ram_wr_en <= 1'b0;
-					
-					 parallel_req_o   <= 1'b1;
-					 parallel_wr_o    <= 1'b0;
-					 parallel_addr_o  <= apb_addr_i + word_cnt; 
 
-					 if (parallel_done_i) begin
-						  parallel_req_o <= 1'b0;
-						  ram_wdata <= parallel_rdata_i;
-						  ram_wr_en <= 1'b1;
+				STREAM_NEXT: begin
+					 parallel_req_o <= 1'b0;
+
+					 if (!parallel_done_i) begin
 						  if (word_cnt == 2'd3) begin
 								state <= DONE;
 						  end else begin
-								word_cnt <= word_cnt + 1'b1;
+								apb_busy_o <= 1'b1;
+								ram_wr_en  <= 1'b0;
+								ram_addr   <= word_cnt + 1'b1;
+								word_cnt   <= word_cnt + 1'b1;
+								state      <= EXEC_STREAM_WRITE;
 						  end
-					end			 
+					 end
 				end
 				DONE: begin
 					 apb_busy_o <= 1'b0;
