@@ -32,14 +32,15 @@ module converter_fsm (
    input logic [15:0] ram_rdata
 	
 );
-	typedef enum logic [2:0] {
+	typedef enum logic [3:0] {
     IDLE,
     LOAD_STREAM,        // приём потоковых данных в ОЗУ (до START)
     EXEC_WRITE,         // обычная запись (1 слово)
     EXEC_READ,          // обычное чтение (1 слово)
     EXEC_STREAM_WRITE,  // потоковая запись (4 слова из ОЗУ)
     EXEC_STREAM_READ,   // потоковое чтение (4 слова в ОЗУ)
-	 STREAM_NEXT,
+	 STREAM_NEXT_WRITE,
+	 STREAM_NEXT_READ,
     DONE
 	} state_t;
 	
@@ -120,7 +121,7 @@ module converter_fsm (
 
 					if (parallel_done_i) begin
 						 parallel_req_o <= 1'b0;
-						 state <= STREAM_NEXT;
+						 state <= STREAM_NEXT_WRITE;
 					end else if (!parallel_req_o) begin
 						 // Мастер ещё не запущен — запускаем
 						 parallel_req_o   <= 1'b1;
@@ -129,10 +130,26 @@ module converter_fsm (
 						 parallel_wdata_o <= ram_rdata;
 					end
 				end
+				
+				EXEC_STREAM_READ: begin
+					 apb_busy_o <= 1'b1;
+					 ram_addr   <= word_cnt;
+					 ram_wr_en  <= 1'b0;
 
-				STREAM_NEXT: begin
+					 if (parallel_done_i) begin
+						  parallel_req_o <= 1'b0;
+						  ram_wdata <= parallel_rdata_i;
+						  ram_wr_en <= 1'b1;
+						  state <= STREAM_NEXT_READ;
+					 end else if (!parallel_req_o) begin
+						  parallel_req_o  <= 1'b1;
+						  parallel_wr_o   <= 1'b0;
+						  parallel_addr_o <= apb_addr_i + word_cnt;
+					 end
+				end
+
+				STREAM_NEXT_WRITE: begin
 					 parallel_req_o <= 1'b0;
-
 					 if (!parallel_done_i) begin
 						  if (word_cnt == 2'd3) begin
 								state <= DONE;
@@ -142,6 +159,21 @@ module converter_fsm (
 								ram_addr   <= word_cnt + 1'b1;
 								word_cnt   <= word_cnt + 1'b1;
 								state      <= EXEC_STREAM_WRITE;
+						  end
+					 end
+				end
+				
+				STREAM_NEXT_READ: begin
+					 parallel_req_o <= 1'b0;
+					 if (!parallel_done_i) begin
+						  if (word_cnt == 2'd3) begin
+								state <= DONE;
+						  end else begin
+								apb_busy_o <= 1'b1;
+								ram_wr_en  <= 1'b0;
+								ram_addr   <= word_cnt + 1'b1;
+								word_cnt   <= word_cnt + 1'b1;
+								state      <= EXEC_STREAM_READ;
 						  end
 					 end
 				end
