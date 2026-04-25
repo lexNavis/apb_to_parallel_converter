@@ -24,6 +24,8 @@ module apb_slave (
 	output logic pready,
 	// Signal for end of data sequence
 	output logic start_req,
+	// Signal for data validness
+	output logic data_written_o,
 	// Type of read/write command
 	output logic [1:0] cmd_out,
 	// Transfer address to the device
@@ -102,13 +104,14 @@ module apb_slave (
 		end
 		// If not active, then its ok
 		else begin
-        pslverr = 0;
+			pslverr = 0;
 		end
 	end
 	
 	// Is is said that slave is always ready, everytime master sets penable
 	always_comb begin
 		pready = psel & penable;
+		data_written_o = (psel && penable && pwrite && paddr == 8'h10);
 	end	
 	
 	always_comb begin
