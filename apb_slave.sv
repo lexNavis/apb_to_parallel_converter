@@ -14,6 +14,7 @@ module apb_slave (
 	input logic pwrite,
 	// Shows if MEM of the device is full
 	input logic busy_from_ctrl,
+	input logic [15:0] req_data,
 	// Bus address line
 	input logic [7:0] paddr,
 	// Bus write data line
@@ -77,7 +78,7 @@ module apb_slave (
 				8'h00: prdata = {15'b0, STATUS_REG};
 				8'h08: prdata = {8'b0, ADDR_REG};
 				8'h0C: prdata = {14'b0, CMD_REG};
-				8'h10: prdata = DATA_REG;
+				8'h10: prdata = req_data;
 				default: prdata = 16'b0;
 			endcase
 		end

@@ -16,6 +16,7 @@ module converter_fsm (
 	output logic [7:0] parallel_addr_o,
 	output logic parallel_wr_o,
 	output logic [15:0] parallel_wdata_o,
+	output logic [15:0] readback_data,
 	
 	input logic parallel_done_i,
 	input logic [15:0] parallel_rdata_i,
@@ -164,6 +165,10 @@ module converter_fsm (
 				end				
 		endcase
 		end
+	end
+	
+	always_comb begin
+		readback_data = data_reg;
 	end
 	
 	

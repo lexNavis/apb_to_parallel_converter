@@ -51,6 +51,8 @@ module converter_top (
     logic [1:0]  ram_addr;
     logic [15:0] ram_wdata;
     logic [15:0] ram_rdata;
+	 
+	 logic [15:0] readback_data;
 
     // ========================================================================
     // Инстанциирование (экземпляры) модулей
@@ -74,7 +76,8 @@ module converter_top (
         .cmd_out          (apb_cmd),
         .addr_out         (apb_addr),
         .data_out         (apb_wdata),
-        .data_written_o   (apb_data_written)
+        .data_written_o   (apb_data_written),
+		  .req_data	  (readback_data)
     );
 
     // 2. Converter RAM
@@ -128,7 +131,8 @@ module converter_top (
         .ram_addr         (ram_addr),
         .ram_wdata        (ram_wdata),
         .ram_wr_en        (ram_wr_en),
-        .ram_rdata        (ram_rdata)
+        .ram_rdata        (ram_rdata),
+		  .readback_data	  (readback_data)
     );
 
 endmodule
