@@ -34,7 +34,12 @@ module apb_slave (
 	// Transfer data to the device
 	output logic [15:0] 	data_out,
 	// Error with dealing with transaction
-	output logic pslverr
+	output logic pslverr,
+	
+	output logic apb_rdata_valid,
+	output logic apb_rdata_pop
+	
+	//output logic apb_rdata_stream
 );
 	// Inner register for storing address
 	logic [7:0]		ADDR_REG;
@@ -46,6 +51,17 @@ module apb_slave (
 	logic				STATUS_REG;
 	// Inner register for checking data sequence
 	logic				CTRL_REG;
+	
+	logic apb_rdata_valid_r;
+
+	always_ff @(posedge clk or negedge rst_n) begin
+		 if (!rst_n)
+			  apb_rdata_valid_r <= 1'b0;
+		 else
+			  apb_rdata_valid_r <= apb_rdata_valid;
+	end
+
+	assign apb_rdata_pop = apb_rdata_valid && !apb_rdata_valid_r;
 	
 	// Writing into registers on positive clock edge
 	// or at negative reset signal
@@ -109,10 +125,12 @@ module apb_slave (
 		end
 	end
 	
-	// Is is said that slave is always ready, everytime master sets penable
+	// Is is said that slave is always ready, every time master sets penable
 	always_comb begin
 		pready = psel & penable;
 		data_written_o = (psel && penable && pwrite && paddr == 8'h10);
+		apb_rdata_valid = !pwrite && penable && psel && (paddr == 8'h10);
+		//apb_rdata_stream = !pwrite && penable && psel && (paddr == 8'h10);
 	end	
 	
 	always_comb begin
