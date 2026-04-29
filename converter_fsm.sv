@@ -31,8 +31,7 @@ module converter_fsm (
 		 RAM_STREAM_WRITE,
 		 RAM_STREAM_READ_ADDR,
 		 RAM_STREAM_READ_DATA,
-		 EXT_WRITE,
-		 EXT_READ,
+		 EXT_SINGLE_HANDLE,
 		 EXT_STREAM_HANDLE,
 		 EXT_STREAM_WAIT,
 		 DONE
@@ -66,8 +65,7 @@ module converter_fsm (
 							state <= RAM_STREAM_WRITE;
 					  else if (apb_start_req) begin
 							 case (apb_cmd_i)
-								  2'b00			:   state <= EXT_READ;
-								  2'b01			:   state <= EXT_WRITE;
+								  2'b00, 2'b01	:   state <= EXT_SINGLE_HANDLE;
 								  2'b10, 2'b11	:   state <= EXT_STREAM_HANDLE;
 								  default: state <= IDLE;
 							 endcase
@@ -102,32 +100,25 @@ module converter_fsm (
 					  end
 				 end
 
-				 EXT_WRITE: begin
-					  apb_busy_o <= 1;
-					  if (!parallel_req_o) begin
-							parallel_req_o <= 1;
-							parallel_wr_o <= 1;
-							parallel_addr_o <= apb_addr_i;
-							parallel_wdata_o <= apb_wdata_i;
-					  end
+				EXT_SINGLE_HANDLE: begin
+					 apb_busy_o <= 1;
+					 parallel_req_o <= 1;
+					 parallel_addr_o <= apb_addr_i;
 
-					  if (parallel_done_i) begin
-							parallel_req_o <= 0;
-							state <= DONE;
-					  end
-				 end
+					 if (apb_cmd_i[0] == 1'b1) begin  // запись
+						  parallel_wr_o <= 1;
+						  parallel_wdata_o <= apb_wdata_i;
+					 end else begin                   // чтение
+						  parallel_wr_o <= 0;
+					 end
 
-				 EXT_READ: begin
-					  apb_busy_o <= 1;
-					  parallel_req_o <= 1;
-					  parallel_wr_o <= 0;
-					  parallel_addr_o <= apb_addr_i;
-					  if (parallel_done_i) begin
-							parallel_req_o <= 0;
-							readback_data <= parallel_rdata_i;
-							state <= DONE;
-					  end
-				 end
+					 if (parallel_done_i) begin
+						  parallel_req_o <= 0;
+						  if (apb_cmd_i[0] == 1'b0)    // чтение — сохраняем данные
+								readback_data <= parallel_rdata_i;
+						  state <= DONE;
+					 end
+				end
 
 				EXT_STREAM_HANDLE: begin
 					 apb_busy_o <= 1'b1;
