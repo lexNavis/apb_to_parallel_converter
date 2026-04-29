@@ -53,14 +53,6 @@ module converter_fsm (
         else begin
             case(state)
 				 IDLE: begin
-					  apb_busy_o      <= 1'b0;
-					  parallel_req_o  <= 1'b0;
-					  parallel_wr_o   <= 1'b0;
-					  parallel_addr_o <= 8'h00;
-					  parallel_wdata_o<= 16'h0000;
-					  ram_wr_en       <= 1'b0;
-					  ram_wdata       <= 16'h0000;
-
 					  if (apb_data_written_o)
 							state <= RAM_STREAM_WRITE;
 					  else if (apb_start_req) begin
@@ -87,7 +79,6 @@ module converter_fsm (
 				 end
 
 				 RAM_STREAM_READ_DATA: begin
-					  ram_wr_en <= 1'b0;
 					  readback_data <= ram_rdata;
 					  if (apb_rdata_pop) begin
 							if (unload_cnt == 2'd3) begin
@@ -144,7 +135,7 @@ module converter_fsm (
 					 parallel_req_o <= 1'b0;
 					 if (!parallel_done_i) begin
 						  if (word_cnt == 2'd3) begin
-								 if (apb_cmd_i[0] == 1'b0) begin  // чтение
+								 if (apb_cmd_i[0] == 1'b0) begin
 									  apb_busy_o <= 1'b0;
 									  word_cnt <= 2'b0;
 									  unload_cnt <= 2'd0;
@@ -156,23 +147,23 @@ module converter_fsm (
 								apb_busy_o <= 1'b1;
 								ram_wr_en  <= 1'b0;
 								word_cnt   <= word_cnt + 1'b1;
-								if (apb_cmd_i[0] == 1'b1) begin
-									 state <= EXT_STREAM_HANDLE;
-								end else begin
-									 state <= EXT_STREAM_HANDLE;
-								end
+								state <= EXT_STREAM_HANDLE;
 						  end
 					 end
 				end
 
-				 DONE: begin
-					  apb_busy_o <= 1'b0;
-					  parallel_req_o <= 0;
-					  ram_wr_en <= 1'b0;
-					  word_cnt <= 2'b0;
-					  load_cnt <= 2'b0;
-					  state <= IDLE;
-				 end
+				DONE: begin
+					 apb_busy_o      <= 1'b0;
+					 parallel_req_o  <= 1'b0;
+					 parallel_wr_o   <= 1'b0;
+					 parallel_addr_o <= 8'h00;
+					 parallel_wdata_o<= 16'h0000;
+					 ram_wr_en       <= 1'b0;
+					 ram_wdata       <= 16'h0000;
+					 word_cnt        <= 2'b0;
+					 load_cnt        <= 2'b0;
+					 state           <= IDLE;
+				end
 			endcase
 		end
     end
