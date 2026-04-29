@@ -105,16 +105,16 @@ module converter_fsm (
 					 parallel_req_o <= 1;
 					 parallel_addr_o <= apb_addr_i;
 
-					 if (apb_cmd_i[0] == 1'b1) begin  // запись
+					 if (apb_cmd_i[0] == 1'b1) begin  
 						  parallel_wr_o <= 1;
 						  parallel_wdata_o <= apb_wdata_i;
-					 end else begin                   // чтение
+					 end else begin                   
 						  parallel_wr_o <= 0;
 					 end
 
 					 if (parallel_done_i) begin
 						  parallel_req_o <= 0;
-						  if (apb_cmd_i[0] == 1'b0)    // чтение — сохраняем данные
+						  if (apb_cmd_i[0] == 1'b0)
 								readback_data <= parallel_rdata_i;
 						  state <= DONE;
 					 end
@@ -140,19 +140,30 @@ module converter_fsm (
 					 end
 				end
 
-				 EXT_STREAM_WAIT: begin
-					  parallel_req_o <= 1'b0;
-					  if (!parallel_done_i) begin
-							if (word_cnt == 2'd3) begin
-								 state <= DONE;
+				EXT_STREAM_WAIT: begin
+					 parallel_req_o <= 1'b0;
+					 if (!parallel_done_i) begin
+						  if (word_cnt == 2'd3) begin
+								 if (apb_cmd_i[0] == 1'b0) begin  // чтение
+									  apb_busy_o <= 1'b0;
+									  word_cnt <= 2'b0;
+									  unload_cnt <= 2'd0;
+									  state <= RAM_STREAM_READ_ADDR;
+								 end else begin
+									  state <= DONE;
+								 end
 							end else begin
-								 apb_busy_o <= 1'b1;
-								 ram_wr_en  <= 1'b0;
-								 word_cnt   <= word_cnt + 1'b1;
-								 state      <= EXT_STREAM_HANDLE;
-							end
-					  end
-				 end
+								apb_busy_o <= 1'b1;
+								ram_wr_en  <= 1'b0;
+								word_cnt   <= word_cnt + 1'b1;
+								if (apb_cmd_i[0] == 1'b1) begin
+									 state <= EXT_STREAM_HANDLE;
+								end else begin
+									 state <= EXT_STREAM_HANDLE;
+								end
+						  end
+					 end
+				end
 
 				 DONE: begin
 					  apb_busy_o <= 1'b0;
@@ -164,13 +175,6 @@ module converter_fsm (
 				 end
 			endcase
 		end
-    end
-	
-    always_ff @(posedge clk) begin
-        if (state == DONE && apb_cmd_i == 2'b10) begin
-            unload_cnt <= 2'd0;
-            state <= RAM_STREAM_READ_ADDR;
-        end
     end
 	 
 endmodule
