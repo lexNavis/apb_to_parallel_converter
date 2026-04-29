@@ -41,10 +41,7 @@ module converter_fsm (
     } state_t;
     
     state_t state;
-    
-    logic [7:0]  addr_reg;
-    logic [15:0] data_reg;
-    logic [1:0]  cmd_reg;
+	 
     logic [1:0]  word_cnt;
     logic [1:0]  load_cnt;
     logic [1:0]  unload_cnt;
@@ -52,9 +49,6 @@ module converter_fsm (
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= IDLE;
-            addr_reg <= 8'b0;
-            data_reg <= 16'b0;
-            cmd_reg <= 2'b0;
             word_cnt <= 2'b0;
             load_cnt <= 2'b0;
             unload_cnt <= 2'b0;
@@ -102,7 +96,7 @@ module converter_fsm (
                 
                 READBACK_VALID: begin
                     ram_wr_en <= 1'b0;
-                    data_reg <= ram_rdata;
+                    readback_data <= ram_rdata;
                     if (apb_rdata_pop) begin
                         if (unload_cnt == 2'd3) begin
                             unload_cnt <= 2'd0;
@@ -136,7 +130,7 @@ module converter_fsm (
                     parallel_addr_o <= apb_addr_i;
                     if (parallel_done_i) begin
                         parallel_req_o <= 0;
-                        data_reg <= parallel_rdata_i;
+                        readback_data <= parallel_rdata_i;
                         state <= DONE;
                     end
                 end
@@ -216,20 +210,10 @@ module converter_fsm (
     // Переход в READBACK после stream read
     // ===============================================
     always_ff @(posedge clk) begin
-        if (state == DONE && cmd_reg == 2'b10) begin
+        if (state == DONE && apb_cmd_i == 2'b10) begin
             unload_cnt <= 2'd0;
             state <= READBACK_PREPARE;
         end
     end
-    
-    // Сохраняем cmd_reg для определения типа операции
-    always_ff @(posedge clk) begin
-        if (state == IDLE && apb_start_req)
-            cmd_reg <= apb_cmd_i;
-    end
-
-	always_comb begin
-		readback_data = data_reg;
-	end
 	 
 endmodule
