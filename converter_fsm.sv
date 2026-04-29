@@ -26,20 +26,18 @@ module converter_fsm (
     output logic ram_wr_en,
     input logic [15:0] ram_rdata
 );
-    typedef enum logic [3:0] {
-        IDLE,
-        LOAD_STREAM,
-        READBACK_PREPARE,
-        READBACK_VALID,
-        EXEC_WRITE,
-        EXEC_READ,
-        EXEC_STREAM_WRITE,
-        EXEC_STREAM_READ,
-        STREAM_NEXT_WRITE,
-        STREAM_NEXT_READ,
-        DONE
-    } state_t;
-    
+	typedef enum logic [3:0] {
+		 IDLE,
+		 RAM_STREAM_WRITE,
+		 RAM_STREAM_READ_ADDR,
+		 RAM_STREAM_READ_DATA,
+		 EXT_WRITE,
+		 EXT_READ,
+		 EXT_STREAM_HANDLE,
+		 EXT_STREAM_WAIT,
+		 DONE
+	} state_t;
+		 
     state_t state;
 	 
     logic [1:0]  word_cnt;
@@ -55,164 +53,132 @@ module converter_fsm (
         end
         else begin
             case(state)
-                IDLE: begin
-                    apb_busy_o      <= 1'b0;
-                    parallel_req_o  <= 1'b0;
-                    parallel_wr_o   <= 1'b0;
-                    parallel_addr_o <= 8'h00;
-                    parallel_wdata_o<= 16'h0000;
-                    ram_wr_en       <= 1'b0;
-                    ram_wdata       <= 16'h0000;
-                    
-                    if (apb_data_written_o)
-                        state <= LOAD_STREAM;
-                    else if (apb_start_req) begin
-                        case (apb_cmd_i)
-                            2'b00: state <= EXEC_READ;
-                            2'b01: state <= EXEC_WRITE;
-                            2'b10: state <= EXEC_STREAM_READ;
-                            2'b11: state <= EXEC_STREAM_WRITE;
-                            default: state <= IDLE;
-                        endcase
-                    end
-                end
-                
-                LOAD_STREAM: begin
-                    ram_addr <= load_cnt;
-                    ram_wdata <= apb_wdata_i;
-                    ram_wr_en <= 1'b1;
-                    load_cnt <= load_cnt + 1'b1;
-                    state <= IDLE;
-                end
-                
-                // ===============================================
-                // READBACK состояние: готовим первое слово
-                // ===============================================
-                READBACK_PREPARE: begin
-                    ram_wr_en <= 1'b0;
-                    ram_addr <= unload_cnt;
-                    state <= READBACK_VALID;
-                end
-                
-                READBACK_VALID: begin
-                    ram_wr_en <= 1'b0;
-                    readback_data <= ram_rdata;
-                    if (apb_rdata_pop) begin
-                        if (unload_cnt == 2'd3) begin
-                            unload_cnt <= 2'd0;
-                            state <= DONE;
-                        end else begin
-                            unload_cnt <= unload_cnt + 1'b1;
-                            state <= READBACK_PREPARE;
-                        end
-                    end
-                end
-                
-                EXEC_WRITE: begin
-                    apb_busy_o <= 1;
-                    if (!parallel_req_o) begin
-                        parallel_req_o <= 1;
-                        parallel_wr_o <= 1;
-                        parallel_addr_o <= apb_addr_i;
-                        parallel_wdata_o <= apb_wdata_i;
-                    end
-                    
-                    if (parallel_done_i) begin
-                        parallel_req_o <= 0;
-                        state <= DONE;
-                    end
-                end
-                
-                EXEC_READ: begin
-                    apb_busy_o <= 1;
-                    parallel_req_o <= 1;
-                    parallel_wr_o <= 0;
-                    parallel_addr_o <= apb_addr_i;
-                    if (parallel_done_i) begin
-                        parallel_req_o <= 0;
-                        readback_data <= parallel_rdata_i;
-                        state <= DONE;
-                    end
-                end
-                
-                EXEC_STREAM_WRITE: begin
-                    apb_busy_o <= 1'b1;
-                    ram_addr   <= word_cnt;
-                    ram_wr_en  <= 1'b0;
+				 IDLE: begin
+					  apb_busy_o      <= 1'b0;
+					  parallel_req_o  <= 1'b0;
+					  parallel_wr_o   <= 1'b0;
+					  parallel_addr_o <= 8'h00;
+					  parallel_wdata_o<= 16'h0000;
+					  ram_wr_en       <= 1'b0;
+					  ram_wdata       <= 16'h0000;
 
-                    if (parallel_done_i) begin
-                        parallel_req_o <= 1'b0;
-                        state <= STREAM_NEXT_WRITE;
-                    end else if (!parallel_req_o) begin
-                        parallel_req_o   <= 1'b1;
-                        parallel_wr_o    <= 1'b1;
-                        parallel_addr_o  <= apb_addr_i + word_cnt;
-                        parallel_wdata_o <= ram_rdata;
-                    end
-                end
+					  if (apb_data_written_o)
+							state <= RAM_STREAM_WRITE;
+					  else if (apb_start_req) begin
+							 case (apb_cmd_i)
+								  2'b00			:   state <= EXT_READ;
+								  2'b01			:   state <= EXT_WRITE;
+								  2'b10, 2'b11	:   state <= EXT_STREAM_HANDLE;
+								  default: state <= IDLE;
+							 endcase
+						end
+				 end
 
-                STREAM_NEXT_WRITE: begin
-                    parallel_req_o <= 1'b0;
-                    if (!parallel_done_i) begin
-                        if (word_cnt == 2'd3) begin
-                            state <= DONE;
-                        end else begin
-                            apb_busy_o <= 1'b1;
-                            ram_wr_en  <= 1'b0;
-                            word_cnt   <= word_cnt + 1'b1;
-                            state      <= EXEC_STREAM_WRITE;
-                        end
-                    end
-                end
+				 RAM_STREAM_WRITE: begin
+					  ram_addr <= load_cnt;
+					  ram_wdata <= apb_wdata_i;
+					  ram_wr_en <= 1'b1;
+					  load_cnt <= load_cnt + 1'b1;
+					  state <= IDLE;
+				 end
 
-                EXEC_STREAM_READ: begin
-                    apb_busy_o <= 1'b1;
-                    ram_addr   <= word_cnt;
-                    ram_wr_en  <= 1'b0;
+				 RAM_STREAM_READ_ADDR: begin
+					  ram_wr_en <= 1'b0;
+					  ram_addr <= unload_cnt;
+					  state <= RAM_STREAM_READ_DATA;
+				 end
 
-                    if (parallel_done_i) begin
-                        parallel_req_o <= 1'b0;
-                        state <= STREAM_NEXT_READ;
-                    end else if (!parallel_req_o) begin
-                        parallel_req_o  <= 1'b1;
-                        parallel_wr_o   <= 1'b0;
-                        parallel_addr_o <= apb_addr_i + word_cnt;
-                    end
-                end
+				 RAM_STREAM_READ_DATA: begin
+					  ram_wr_en <= 1'b0;
+					  readback_data <= ram_rdata;
+					  if (apb_rdata_pop) begin
+							if (unload_cnt == 2'd3) begin
+								 unload_cnt <= 2'd0;
+								 state <= DONE;
+							end else begin
+								 unload_cnt <= unload_cnt + 1'b1;
+								 state <= RAM_STREAM_READ_ADDR;
+							end
+					  end
+				 end
 
-                STREAM_NEXT_READ: begin
-                    parallel_req_o <= 1'b0;
-                    if (!parallel_done_i) begin
-                        if (word_cnt == 2'd3) begin
-                            state <= DONE;
-                        end else begin
-                            apb_busy_o <= 1'b1;
-                            ram_wr_en  <= 1'b0;
-                            word_cnt   <= word_cnt + 1'b1;
-                            state      <= EXEC_STREAM_READ;
-                        end
-                    end
-                end
-                
-                DONE: begin
-                    apb_busy_o <= 1'b0;
-                    parallel_req_o <= 0;
-                    ram_wr_en <= 1'b0;
-                    word_cnt <= 2'b0;
-                    load_cnt <= 2'b0;
-                    state <= IDLE;
-                end
-            endcase
-        end
+				 EXT_WRITE: begin
+					  apb_busy_o <= 1;
+					  if (!parallel_req_o) begin
+							parallel_req_o <= 1;
+							parallel_wr_o <= 1;
+							parallel_addr_o <= apb_addr_i;
+							parallel_wdata_o <= apb_wdata_i;
+					  end
+
+					  if (parallel_done_i) begin
+							parallel_req_o <= 0;
+							state <= DONE;
+					  end
+				 end
+
+				 EXT_READ: begin
+					  apb_busy_o <= 1;
+					  parallel_req_o <= 1;
+					  parallel_wr_o <= 0;
+					  parallel_addr_o <= apb_addr_i;
+					  if (parallel_done_i) begin
+							parallel_req_o <= 0;
+							readback_data <= parallel_rdata_i;
+							state <= DONE;
+					  end
+				 end
+
+				EXT_STREAM_HANDLE: begin
+					 apb_busy_o <= 1'b1;
+					 ram_addr   <= word_cnt;
+					 ram_wr_en  <= 1'b0;
+
+					 if (parallel_done_i) begin
+						  parallel_req_o <= 1'b0;
+						  state <= EXT_STREAM_WAIT;
+					 end else if (!parallel_req_o) begin
+						  parallel_req_o  <= 1'b1;
+						  parallel_addr_o <= apb_addr_i + word_cnt;
+						  if (apb_cmd_i[0] == 1'b1) begin
+								parallel_wr_o    <= 1'b1;
+								parallel_wdata_o <= ram_rdata;
+						  end else begin
+								parallel_wr_o    <= 1'b0;
+						  end
+					 end
+				end
+
+				 EXT_STREAM_WAIT: begin
+					  parallel_req_o <= 1'b0;
+					  if (!parallel_done_i) begin
+							if (word_cnt == 2'd3) begin
+								 state <= DONE;
+							end else begin
+								 apb_busy_o <= 1'b1;
+								 ram_wr_en  <= 1'b0;
+								 word_cnt   <= word_cnt + 1'b1;
+								 state      <= EXT_STREAM_HANDLE;
+							end
+					  end
+				 end
+
+				 DONE: begin
+					  apb_busy_o <= 1'b0;
+					  parallel_req_o <= 0;
+					  ram_wr_en <= 1'b0;
+					  word_cnt <= 2'b0;
+					  load_cnt <= 2'b0;
+					  state <= IDLE;
+				 end
+			endcase
+		end
     end
-    
-    // ===============================================
-    // Переход в READBACK после stream read
-    // ===============================================
+	
     always_ff @(posedge clk) begin
         if (state == DONE && apb_cmd_i == 2'b10) begin
             unload_cnt <= 2'd0;
-            state <= READBACK_PREPARE;
+            state <= RAM_STREAM_READ_ADDR;
         end
     end
 	 
