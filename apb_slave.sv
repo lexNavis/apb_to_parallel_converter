@@ -1,45 +1,41 @@
 module apb_slave (
 	// Clock signal
-	input logic clk,
+	input logic 			clk,
 	// Resets the registers
-	input logic rst_n,
+	input logic 			rst_n,
 	// Shows, if master is going
 	// to perform transaction
-	input logic psel,
+	input logic 			psel,
 	// Signal of getting ready for
 	// transaction
-	input logic penable,
+	input logic 			penable,
 	// 1 for write operation
 	// 0 for reading
-	input logic pwrite,
+	input logic 			pwrite,
 	// Shows if MEM of the device is full
-	input logic busy_from_ctrl,
-	input logic [15:0] req_data,
+	input logic 			busy_from_ctrl,
+	input logic [15:0] 	req_data,
 	// Bus address line
-	input logic [7:0] paddr,
+	input logic [7:0] 	paddr,
 	// Bus write data line
-	input logic [15:0] pwdata,
+	input logic [15:0] 	pwdata,
 	// Bus read data line
-	output logic [15:0] prdata,
+	output logic [15:0] 	prdata,
 	// Slave ready for recieving/sending data
-	output logic pready,
+	output logic 			pready,
 	// Signal for end of data sequence
-	output logic start_req,
+	output logic 			start_req,
 	// Signal for data validness
-	output logic data_written_o,
+	output logic 			data_written_o,
 	// Type of read/write command
-	output logic [1:0] cmd_out,
+	output logic [1:0] 	cmd_out,
 	// Transfer address to the device
-	output logic [7:0]		addr_out,
+	output logic [7:0]	addr_out,
 	// Transfer data to the device
 	output logic [15:0] 	data_out,
 	// Error with dealing with transaction
-	output logic pslverr,
-	
-	output logic apb_rdata_valid,
-	output logic apb_rdata_pop
-	
-	//output logic apb_rdata_stream
+	output logic 			pslverr,
+	output logic 			apb_rdata_pop
 );
 	// Inner register for storing address
 	logic [7:0]		ADDR_REG;
@@ -52,6 +48,7 @@ module apb_slave (
 	// Inner register for checking data sequence
 	logic				CTRL_REG;
 	
+	logic	apb_rdata_valid;
 	logic apb_rdata_valid_r;
 
 	always_ff @(posedge clk or negedge rst_n) begin
@@ -130,7 +127,6 @@ module apb_slave (
 		pready = psel & penable;
 		data_written_o = (psel && penable && pwrite && paddr == 8'h10);
 		apb_rdata_valid = !pwrite && penable && psel && (paddr == 8'h10);
-		//apb_rdata_stream = !pwrite && penable && psel && (paddr == 8'h10);
 	end	
 	
 	always_comb begin

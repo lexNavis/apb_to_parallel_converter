@@ -1,30 +1,29 @@
 module converter_fsm (
-    input logic clk,
-    input logic rst_n,
+    input logic 			clk,
+    input logic 			rst_n,
     
-    input logic [7:0] apb_addr_i,
-    input logic [15:0] apb_wdata_i,
-    input logic [1:0] apb_cmd_i,
-    input logic apb_start_req,
-    input logic apb_data_written_o,
-    input logic apb_rdata_valid,
-    input logic apb_rdata_pop,
+    input logic [7:0] 	apb_addr_i,
+    input logic [15:0] 	apb_wdata_i,
+    input logic [1:0] 	apb_cmd_i,
+    input logic 			apb_start_req,
+    input logic 			apb_data_written_o,
+    input logic 			apb_rdata_pop,
     
-    output logic apb_busy_o,
+    output logic 			apb_busy_o,
+	 output logic [15:0]	apb_rdata_o,
+	 
+	 input logic 			parallel_done_i,
+    input logic [15:0]	parallel_rdata_i,
     
-    output logic parallel_req_o,
-    output logic [7:0] parallel_addr_o,
-    output logic parallel_wr_o,
+    output logic 			parallel_req_o,
+    output logic [7:0]	parallel_addr_o,
+    output logic 			parallel_wr_o,
     output logic [15:0] parallel_wdata_o,
-    output logic [15:0] readback_data,
     
-    input logic parallel_done_i,
-    input logic [15:0] parallel_rdata_i,
-    
-    output logic [1:0] ram_addr,
-    output logic [15:0] ram_wdata,
-    output logic ram_wr_en,
-    input logic [15:0] ram_rdata
+    input logic [15:0]	ram_rdata,
+	 output logic [1:0]	ram_addr,
+    output logic [15:0]	ram_wdata,
+    output logic			ram_wr_en
 );
 	typedef enum logic [3:0] {
 		 IDLE,
@@ -53,6 +52,7 @@ module converter_fsm (
         else begin
             case(state)
 				 IDLE: begin
+					  // Предварительное заполнение ОЗУ для потоковой записи
 					  if (apb_data_written_o)
 							state <= RAM_STREAM_WRITE;
 					  else if (apb_start_req) begin
@@ -79,7 +79,7 @@ module converter_fsm (
 				 end
 
 				 RAM_STREAM_READ_DATA: begin
-					  readback_data <= ram_rdata;
+					  apb_rdata_o <= ram_rdata;
 					  if (apb_rdata_pop) begin
 							if (unload_cnt == 2'd3) begin
 								 unload_cnt <= 2'd0;
@@ -106,7 +106,7 @@ module converter_fsm (
 					 if (parallel_done_i) begin
 						  parallel_req_o <= 0;
 						  if (apb_cmd_i[0] == 1'b0)
-								readback_data <= parallel_rdata_i;
+								apb_rdata_o <= parallel_rdata_i;
 						  state <= DONE;
 					 end
 				end
