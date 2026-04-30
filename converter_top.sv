@@ -37,7 +37,6 @@ module converter_top (
     logic [15:0] apb_wdata;
     logic [1:0]  apb_cmd;
     logic        apb_data_written;
-	 //logic 			apb_rdata_stream;
 	 logic apb_rdata_valid;
 	logic apb_rdata_pop;
 
@@ -56,7 +55,7 @@ module converter_top (
     logic [15:0] ram_wdata;
     logic [15:0] ram_rdata;
 	 
-	 logic [15:0] apb_rdata_o;
+	 logic [15:0] fsm_wdata_i;
 
     // ========================================================================
     // Инстанциирование (экземпляры) модулей
@@ -76,14 +75,15 @@ module converter_top (
         .pslverr          (pslverr),
 
 			.apb_rdata_pop   (apb_rdata_pop),
+			.fsm_wdata_i	  (fsm_wdata_i),
         // Подключение к контроллеру
-        .busy_from_ctrl   (apb_busy),
+        .busy_i   		  (apb_busy),
         .start_req        (apb_start_req),
         .cmd_out          (apb_cmd),
         .addr_out         (apb_addr),
         .data_out         (apb_wdata),
-        .data_written_o   (apb_data_written),
-		  .req_data	  (apb_rdata_o)
+        .data_written_o   (apb_data_written)
+
     );
 
     // 2. Converter RAM
@@ -127,7 +127,7 @@ module converter_top (
         .apb_cmd_i        (apb_cmd),
         .apb_data_written_o (apb_data_written),
 			.apb_rdata_pop   (apb_rdata_pop),
-			.apb_rdata_o	  (apb_rdata_o),
+			.apb_rdata_o	  (fsm_wdata_i),
         // Подключение к Parallel Master
         .parallel_req_o   (parallel_req),
         .parallel_wr_o    (parallel_wr),
