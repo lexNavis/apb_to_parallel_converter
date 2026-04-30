@@ -47,7 +47,6 @@ module converter_top (
     logic [7:0]  parallel_addr;
     logic [15:0] parallel_wdata;
     logic [15:0] parallel_rdata;
-	 logic 			parallel_busy;
 
     // --- Провода между controller_fsm и converter_ram ---
     logic        ram_wr_en;
@@ -103,7 +102,6 @@ module converter_top (
         .wr_i             (parallel_wr),
         .addr_i           (parallel_addr),
         .wdata_i          (parallel_wdata),
-        .busy_o           (parallel_busy),
         .done_o           (parallel_done),
         .rdata_o          (parallel_rdata),
         // Внешние порты
