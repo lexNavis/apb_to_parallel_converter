@@ -43,7 +43,7 @@ module apb_slave (
 	// Inner register for storing data
 	logic [15:0]	DATA_REG;
 	// Inner register for storing command
-	logic [1:0		CMD_REG;
+	logic [1:0]		CMD_REG;
 	// Inner register for storing status
 	logic			STATUS_REG;
 	// Inner register for checking data sequence
