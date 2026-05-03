@@ -198,7 +198,7 @@ module converter_fsm (
                 // --------------------------------------------------
                 EXT_STREAM_WAIT: begin
                     parallel_req_o <= 1'b0;
-                    if (!parallel_done_i) begin
+                    if (!parallel_done_i) begin	
                         if (word_cnt == 2'd3) begin
                             if (apb_cmd_i[0] == 1'b0) begin
                                 apb_busy_o <= 1'b0;
