@@ -50,6 +50,8 @@ vsim.wlf
 modelsim.ini
 vlog.opt
 vsim.opt
+*.qpf
+*.qsf
 
 # OS generated files
 .DS_Store
