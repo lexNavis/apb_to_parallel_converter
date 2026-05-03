@@ -11,13 +11,15 @@ if {[file exists work]} {
 vlib work
 vmap work work
 
-# Compile RTL + testbench (only top-level files)
-vlog -sv apb_slave.sv
-vlog -sv converter_ram.sv
-vlog -sv parallel_master.sv
-vlog -sv converter_fsm.sv
-vlog -sv converter_top.sv
-vlog -sv tb_converter_top.sv
+# Compile RTL modules
+vlog -sv rtl/apb_slave.sv
+vlog -sv rtl/converter_ram.sv
+vlog -sv rtl/parallel_master.sv
+vlog -sv rtl/converter_fsm.sv
+vlog -sv rtl/converter_top.sv
+
+# Compile top-level testbench (includes all tb files)
+vlog -sv tb/tb_converter_top.sv
 
 # Load simulation
 vsim -voptargs=+acc work.tb_converter_top
