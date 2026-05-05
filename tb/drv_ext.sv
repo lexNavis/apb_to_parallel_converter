@@ -68,7 +68,6 @@ class drv_ext;
 			  
 			  // Ждём перехода в DATA phase
 			  while (vif.ext_cmd == 2'b01) @(posedge vif.clk);
-			  vif.ext_ready = 0;
 			  
 			  // === DATA phase ===
 			  case (vif.ext_cmd)
