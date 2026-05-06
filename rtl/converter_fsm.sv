@@ -1,15 +1,15 @@
 // ============================================================
-// Converter FSM — main control unit.
+// Converter FSM вЂ” main control unit.
 // Manages data flow between:
 // APB slave (configuration, data to send, readback)
 // Parallel master (external serial-parallel interface)
 // Internal RAM (stream data storage, 4 x 16-bit words)
 //
 // Operation modes (from apb_cmd_i):
-//   00 — single read
-//   01 — single write
-//   10 — stream read  (4 words)
-//   11 — stream write (4 words)
+//   00 вЂ” single read
+//   01 вЂ” single write
+//   10 вЂ” stream read  (4 words)
+//   11 вЂ” stream write (4 words)
 //
 // Stream write flow:
 //   RAM_STREAM_WRITE (4x) -> START -> EXT_STREAM_PREP -> EXT_STREAM_HANDLE -> EXT_STREAM_WAIT -> DONE
@@ -35,12 +35,13 @@ module converter_fsm (
 
     // Parallel master status
     input logic         parallel_done_i,     // external transaction completed
+	input logic         parallel_word_done_i,
     input logic [15:0]  parallel_rdata_i,    // data received from external bus
 
     // Parallel master control
     output logic        parallel_req_o,      // request external transaction
     output logic [7:0]  parallel_addr_o,     // external address
-    output logic        parallel_wr_o,       // 1 = write, 0 = read
+    output logic [1:0]  parallel_cmd_o,       // 1 = write, 0 = read
     output logic [15:0] parallel_wdata_o,    // data to send to external bus
 
     // Internal RAM interface
@@ -62,10 +63,12 @@ module converter_fsm (
         EXT_STREAM_PREP,         // set RAM address before stream transaction
         EXT_STREAM_HANDLE,       // execute one word of stream transaction
         EXT_STREAM_WAIT,         // wait for parallel_done to deassert
+		EXT_STREAM_WAIT_ACK,
         DONE                     // cleanup outputs and return to IDLE
     } state_t;
 
     state_t state;
+	state_t next_state_after_ack;
 
     // ============================================
     // Internal counters
@@ -75,7 +78,7 @@ module converter_fsm (
     logic [1:0] unload_cnt;      // counts words read back from RAM after stream read
 
     // ============================================
-    // Main FSM — synchronous transitions
+    // Main FSM вЂ” synchronous transitions
     // ============================================
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -88,7 +91,7 @@ module converter_fsm (
             case(state)
 
 				// --------------------------------------------------
-                // IDLE — wait for command or incoming data
+                // IDLE вЂ” wait for command or incoming data
                 // --------------------------------------------------
                 IDLE: begin
                     if (apb_data_written_o)
@@ -103,7 +106,7 @@ module converter_fsm (
                 end
 
                 // --------------------------------------------------
-                // RAM_STREAM_WRITE — load one word into RAM
+                // RAM_STREAM_WRITE вЂ” load one word into RAM
                 // --------------------------------------------------
                 RAM_STREAM_WRITE: begin
                     ram_addr <= load_cnt;
@@ -114,16 +117,17 @@ module converter_fsm (
                 end
 
                 // --------------------------------------------------
-                // RAM_STREAM_READ_ADDR — prepare RAM address
+                // RAM_STREAM_READ_ADDR вЂ” prepare RAM address
                 // --------------------------------------------------
                 RAM_STREAM_READ_ADDR: begin
+					parallel_req_o <= 1'b0;
                     ram_wr_en <= 1'b0;
                     ram_addr <= unload_cnt;
                     state <= RAM_STREAM_READ_DATA;
                 end
 
                 // --------------------------------------------------
-                // RAM_STREAM_READ_DATA — read word, wait for pop
+                // RAM_STREAM_READ_DATA вЂ” read word, wait for pop
                 // --------------------------------------------------
                 RAM_STREAM_READ_DATA: begin
                     apb_rdata_o <= ram_rdata;
@@ -139,7 +143,7 @@ module converter_fsm (
                 end
 
                 // --------------------------------------------------
-                // EXT_SINGLE_HANDLE — single external transaction
+                // EXT_SINGLE_HANDLE вЂ” single external transaction
                 // --------------------------------------------------
                 EXT_SINGLE_HANDLE: begin
                     apb_busy_o <= 1;
@@ -147,10 +151,10 @@ module converter_fsm (
                     parallel_addr_o <= apb_addr_i;
 
                     if (apb_cmd_i[0] == 1'b1) begin
-                        parallel_wr_o <= 1;
+                        parallel_cmd_o <= 1;
                         parallel_wdata_o <= apb_wdata_i;
                     end else begin
-                        parallel_wr_o <= 0;
+                        parallel_cmd_o <= 0;
                     end
 
                     if (parallel_done_i) begin
@@ -161,69 +165,87 @@ module converter_fsm (
                     end
                 end
 
-                // --------------------------------------------------
-                // EXT_STREAM_PREP — set RAM address before stream
-                // --------------------------------------------------
-                EXT_STREAM_PREP: begin
-                    apb_busy_o <= 1'b1;
-                    ram_addr   <= word_cnt;
-                    ram_wr_en  <= 1'b0;
-                    state      <= EXT_STREAM_HANDLE;
-                end
+				// ============================================================
+				// EXT_STREAM_PREP — подготовка перед словом потока
+				// ============================================================
+				EXT_STREAM_PREP: begin
+					apb_busy_o <= 1'b1;
+					ram_wr_en  <= 1'b0;               // сброс записи в RAM
+					if (apb_cmd_i[0] == 1'b1) begin  // только для записи
+						ram_addr <= word_cnt;
+					end
+					state <= EXT_STREAM_HANDLE;
+				end
+
+				// ============================================================
+				// EXT_STREAM_HANDLE — обработка одного слова потока
+				// ============================================================
+				EXT_STREAM_HANDLE: begin
+					apb_busy_o <= 1'b1;
+					ram_wr_en  <= 1'b0;
+
+					if (!parallel_req_o) begin
+						parallel_req_o   <= 1'b1;
+						parallel_cmd_o   <= apb_cmd_i;
+						parallel_addr_o  <= apb_addr_i;
+					end
+
+					if (apb_cmd_i[0] == 1'b1) begin
+						parallel_wdata_o <= ram_rdata;
+					end
+
+					if (parallel_word_done_i) begin
+						if (apb_cmd_i[0] == 1'b0) begin
+							ram_wr_en <= 1'b1;
+							ram_addr  <= word_cnt;
+							ram_wdata <= parallel_rdata_i;
+						end
+
+						// Решаем, куда идти после снятия word_done
+						if (word_cnt == 2'd3) begin
+							next_state_after_ack <= EXT_STREAM_WAIT;
+						end else begin
+							word_cnt <= word_cnt + 1'b1;
+							next_state_after_ack <= EXT_STREAM_PREP;
+						end
+
+						state <= EXT_STREAM_WAIT_ACK;
+					end
+				end
+				
+
+				// ============================================================
+				// EXT_STREAM_WAIT — ожидание финального done от мастера
+				// ============================================================
+				EXT_STREAM_WAIT: begin
+					if (parallel_done_i) begin
+						parallel_req_o <= 1'b0;
+						if (apb_cmd_i[0] == 1'b0) begin  // Чтение потока
+							apb_busy_o <= 1'b0;
+							word_cnt   <= 2'b0;
+							unload_cnt <= 2'd0;
+							state <= RAM_STREAM_READ_ADDR;  // выгрузить RAM в APB
+						end else begin  // Запись потока
+							state <= DONE;
+						end
+					end
+				end
+
+				EXT_STREAM_WAIT_ACK: begin
+					apb_busy_o <= 1'b1;
+					if (!parallel_word_done_i) begin
+						ram_wr_en  <= 1'b0;
+						state <= next_state_after_ack;
+					end
+				end
 
                 // --------------------------------------------------
-                // EXT_STREAM_HANDLE — execute one stream transaction
-                // --------------------------------------------------
-                EXT_STREAM_HANDLE: begin
-                    apb_busy_o <= 1'b1;
-                    ram_wr_en  <= 1'b0;
-
-                    if (parallel_done_i) begin
-                        parallel_req_o <= 1'b0;
-                        state <= EXT_STREAM_WAIT;
-                    end else if (!parallel_req_o) begin
-                        parallel_req_o  <= 1'b1;
-                        parallel_addr_o <= apb_addr_i + word_cnt;
-                        if (apb_cmd_i[0] == 1'b1) begin
-                            parallel_wr_o    <= 1'b1;
-                            parallel_wdata_o <= ram_rdata;
-                        end else begin
-                            parallel_wr_o    <= 1'b0;
-                        end
-                    end
-                end
-
-                // --------------------------------------------------
-                // EXT_STREAM_WAIT — wait for done to deassert
-                // --------------------------------------------------
-                EXT_STREAM_WAIT: begin
-                    parallel_req_o <= 1'b0;
-                    if (!parallel_done_i) begin	
-                        if (word_cnt == 2'd3) begin
-                            if (apb_cmd_i[0] == 1'b0) begin
-                                apb_busy_o <= 1'b0;
-                                word_cnt <= 2'b0;
-                                unload_cnt <= 2'd0;
-                                state <= RAM_STREAM_READ_ADDR;
-                            end else begin
-                                state <= DONE;
-                            end
-                        end else begin
-                            apb_busy_o <= 1'b1;
-                            ram_wr_en  <= 1'b0;
-                            word_cnt   <= word_cnt + 1'b1;
-                            state <= EXT_STREAM_PREP;
-                        end
-                    end
-                end
-
-                // --------------------------------------------------
-                // DONE — cleanup and return to IDLE
+                // DONE вЂ” cleanup and return to IDLE
                 // --------------------------------------------------
                 DONE: begin
                     apb_busy_o      <= 1'b0;
                     parallel_req_o  <= 1'b0;
-                    parallel_wr_o   <= 1'b0;
+                    parallel_cmd_o   <= 1'b0;
                     parallel_addr_o <= 8'h00;
                     parallel_wdata_o<= 16'h0000;
                     ram_wr_en       <= 1'b0;
