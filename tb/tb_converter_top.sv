@@ -34,30 +34,34 @@ module tb_converter_top;
     logic [7:0]  ext_addr;
     logic [1:0]  ext_cmd;
     logic [7:0]  ext_data;
+	logic        ext_stream_o;       // <-- добавить
+	logic        ext_word_done_o;    // <-- добавить
 
     // Virtual interfaces
     apb_if      apb_vif();
     parallel_if par_vif();
 
     // DUT instance
-    converter_top dut (
-        .clk          (clk),
-        .rst_n        (rst_n),
-        .psel         (psel),
-        .penable      (penable),
-        .pwrite       (pwrite),
-        .paddr        (paddr),
-        .pwdata       (pwdata),
-        .prdata       (prdata),
-        .pready       (pready),
-        .pslverr      (pslverr),
-        .ext_ready_i  (ext_ready),
-        .ext_ack_i    (ext_ack),
-        .ext_rdata_i  (ext_rdata),
-        .ext_addr_o   (ext_addr),
-        .ext_cmd_o    (ext_cmd),
-        .ext_data_o   (ext_data)
-    );
+	converter_top dut (
+		.clk              (clk),
+		.rst_n            (rst_n),
+		.psel             (psel),
+		.penable          (penable),
+		.pwrite           (pwrite),
+		.paddr            (paddr),
+		.pwdata           (pwdata),
+		.prdata           (prdata),
+		.pready           (pready),
+		.pslverr          (pslverr),
+		.ext_ready_i      (ext_ready),
+		.ext_ack_i        (ext_ack),
+		.ext_rdata_i      (ext_rdata),
+		.ext_addr_o       (ext_addr),
+		.ext_cmd_o        (ext_cmd),
+		.ext_data_o       (ext_data),
+		.ext_stream_o     (ext_stream_o),      // <-- добавить
+		.ext_word_done_o  (ext_word_done_o)    // <-- добавить
+	);
 
     // ============================================
     // APB signal routing: driver controls inputs, DUT returns outputs
@@ -88,6 +92,8 @@ module tb_converter_top;
 
     assign par_vif.clk = clk;
     assign par_vif.ext_done = dut.u_parallel_master.done_o;
+	assign par_vif.ext_stream    = ext_stream_o;
+	assign par_vif.ext_word_done = ext_word_done_o;
 
     // Clock generator (period = 10 ns)
     always #5 clk = ~clk;
@@ -170,7 +176,7 @@ module tb_converter_top;
 
         // Stream Write
         st_wr_p.addr = 5'h10;
-        st_wr_p.data = '{16'h1111, 16'h2222, 16'h3333, 16'h4444};
+        st_wr_p.data = '{16'h1122, 16'h3344, 16'h5566, 16'h7788};
         st_wr_p.cmd = 2'b11;
         st_wr = new(apb_drv, sb, test_class_mbx, st_wr_p);
         flush_mailbox(test_class_mbx);
@@ -178,7 +184,7 @@ module tb_converter_top;
 
         // Stream Read
         st_rd_p.addr = 5'h10;
-        st_rd_p.data = '{16'h1111, 16'h2222, 16'h3333, 16'h4444};
+        st_rd_p.data = '{16'h1122, 16'h3344, 16'h5566, 16'h7788};
         st_rd_p.cmd = 2'b10;
         st_rd = new(apb_drv, sb, test_class_mbx, st_rd_p);
         flush_mailbox(test_class_mbx);
