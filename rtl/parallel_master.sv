@@ -98,8 +98,6 @@ module parallel_master (
 
     always_comb begin
         ext_cmd_o  = 2'b00;
-        ext_addr_o = 8'h00;
-        ext_data_o = 8'h00;
 
         case (state)
             ADDR_PHASE: begin
