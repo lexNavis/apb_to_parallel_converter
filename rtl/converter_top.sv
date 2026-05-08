@@ -25,7 +25,9 @@ module converter_top (
     output logic [1:0]  ext_cmd_o,
     output logic [7:0]  ext_data_o,
 	output logic        ext_stream_o,
-	output logic        ext_word_done_o
+	output logic        ext_word_done_o,
+	output logic 		ext_tick_o
+	
 );
 
     // ========================================================================
@@ -97,27 +99,28 @@ module converter_top (
         .rdata            (ram_rdata)
     );
 		 
-// 3. Parallel Master
-parallel_master u_parallel_master (
-    .clk              (clk),
-    .rst_n            (rst_n),
-    .req_i            (parallel_req),
-    .wr_i             (parallel_cmd),
-    .addr_i           (parallel_addr),
-    .wdata_i          (parallel_wdata),
-    .word_done_o      (parallel_word_done),
-    .done_o           (parallel_done),
-    .rdata_o          (parallel_rdata),
-    // Внешние порты
-    .ext_ready_i      (ext_ready_i),
-    .ext_ack_i        (ext_ack_i),
-    .ext_rdata_i      (ext_rdata_i),
-    .ext_addr_o       (ext_addr_o),
-    .ext_cmd_o        (ext_cmd_o),
-    .ext_data_o       (ext_data_o),
-    .ext_stream_o     (ext_stream_o),      // <-- добавить
-    .ext_word_done_o  (ext_word_done_o)    // <-- добавить
-);
+	// 3. Parallel Master
+	parallel_master u_parallel_master (
+		.clk              (clk),
+		.rst_n            (rst_n),
+		.req_i            (parallel_req),
+		.wr_i             (parallel_cmd),
+		.addr_i           (parallel_addr),
+		.wdata_i          (parallel_wdata),
+		.word_done_o      (parallel_word_done),
+		.done_o           (parallel_done),
+		.rdata_o          (parallel_rdata),
+		// Внешние порты
+		.ext_ready_i      (ext_ready_i),
+		.ext_ack_i        (ext_ack_i),
+		.ext_rdata_i      (ext_rdata_i),
+		.ext_addr_o       (ext_addr_o),
+		.ext_cmd_o        (ext_cmd_o),
+		.ext_data_o       (ext_data_o),
+		.ext_stream_o     (ext_stream_o),
+		.ext_word_done_o  (ext_word_done_o),
+		.ext_tick_o 	  (ext_tick_o)
+	);
 
     // 4. Controller FSM
     converter_fsm u_converter_fsm (

@@ -221,6 +221,13 @@ class test_pslverr extends ABC_TEST;
             sb.pass("PSLVERR: invalid address blocked");
         else
             sb.fail("PSLVERR: invalid address should be blocked");
+			
+		// Test 4: Write to unmapped APB address (0x14)
+		driver.write(8'h14, 16'hdead);
+		if (driver.vif.pslverr == 1'b1)
+			sb.pass("PSLVERR: unmapped APB write blocked");
+		else
+			sb.fail("PSLVERR: unmapped APB write should be blocked");
     endtask
 endclass
 

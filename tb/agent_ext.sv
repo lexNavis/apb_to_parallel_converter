@@ -49,7 +49,7 @@ class agent_ext;
 	// Save read input data via <addr> address in transaction
 	// Save the sum in transaction
     task read(input logic [4:0] addr, output logic [15:0] data);
-        trans_t t;
+		trans_t t;
         data = mem[addr];
         t = new();
         t.wr_en = 1'b0;

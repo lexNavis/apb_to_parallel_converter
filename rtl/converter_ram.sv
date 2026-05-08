@@ -23,7 +23,6 @@ module converter_ram (
 
     // Combinational read operation
     // Data appears on rdata immediately after address changes
-    // This infers a read-first Block RAM during synthesis
     always_comb begin
         rdata = mem[addr];
     end

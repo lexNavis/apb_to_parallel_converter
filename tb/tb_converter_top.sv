@@ -34,8 +34,10 @@ module tb_converter_top;
     logic [7:0]  ext_addr;
     logic [1:0]  ext_cmd;
     logic [7:0]  ext_data;
-	logic        ext_stream_o;       // <-- добавить
-	logic        ext_word_done_o;    // <-- добавить
+	logic        ext_stream_o;
+	logic        ext_word_done_o;
+	logic        ext_done;
+	logic 		 ext_tick;
 
     // Virtual interfaces
     apb_if      apb_vif();
@@ -59,8 +61,9 @@ module tb_converter_top;
 		.ext_addr_o       (ext_addr),
 		.ext_cmd_o        (ext_cmd),
 		.ext_data_o       (ext_data),
-		.ext_stream_o     (ext_stream_o),      // <-- добавить
-		.ext_word_done_o  (ext_word_done_o)    // <-- добавить
+		.ext_stream_o     (ext_stream_o),
+		.ext_word_done_o  (ext_word_done_o),
+		.ext_tick_o 	  (ext_tick)
 	);
 
     // ============================================
@@ -91,7 +94,8 @@ module tb_converter_top;
     assign par_vif.ext_wdata = ext_data;
 
     assign par_vif.clk = clk;
-    assign par_vif.ext_done = dut.u_parallel_master.done_o;
+    assign ext_done = dut.u_parallel_master.done_o;
+	assign par_vif.ext_done = ext_done;
 	assign par_vif.ext_stream    = ext_stream_o;
 	assign par_vif.ext_word_done = ext_word_done_o;
 
@@ -161,68 +165,136 @@ module tb_converter_top;
         // Run tests
         // ============================================
 
-        // Basic Write
-        wr_p.addr = 5'h10; wr_p.data = 16'hABCD; wr_p.cmd = 2'b01;
+        // --------------------------------------------------
+        // Basic Write — random data
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Basic Write");
+        $display("========================================");
+        wr_p.addr = 5'h10;
+        wr_p.data = $urandom;                      // random 16-bit word
+        wr_p.cmd  = 2'b01;
         wr_test = new(apb_drv, sb, test_class_mbx, wr_p);
         flush_mailbox(test_class_mbx);
         wr_test.run_test();
 
-        // Basic Read
-        wr_p.addr = 5'h10; wr_p.data = 16'hCAFE; wr_p.cmd = 2'b01;
-        rd_p.addr = 5'h10; rd_p.data = 16'hCAFE; rd_p.cmd = 2'b00;
+        // --------------------------------------------------
+        // Basic Read — random data, write then read back
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Basic Read (Write + Read)");
+        $display("========================================");
+        wr_p.addr = 5'h10;
+        wr_p.data = $urandom;                      // random write data
+        wr_p.cmd  = 2'b01;
+        rd_p.addr = 5'h10;
+        rd_p.data = wr_p.data;                     // expect same data back
+        rd_p.cmd  = 2'b00;
         rd_test = new(apb_drv, sb, test_class_mbx, wr_p, rd_p);
         flush_mailbox(test_class_mbx);
         rd_test.run_test();
 
-        // Stream Write
+        // --------------------------------------------------
+        // Stream Write — 4 random words
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Stream Write (4 words)");
+        $display("========================================");
         st_wr_p.addr = 5'h10;
-        st_wr_p.data = '{16'h1122, 16'h3344, 16'h5566, 16'h7788};
+        for (int i = 0; i < 4; i++)
+            st_wr_p.data[i] = $urandom;            // random words
         st_wr_p.cmd = 2'b11;
         st_wr = new(apb_drv, sb, test_class_mbx, st_wr_p);
         flush_mailbox(test_class_mbx);
         st_wr.run_test();
 
-        // Stream Read
+        // --------------------------------------------------
+        // Stream Read — write known data, then read back
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Stream Read (4 words)");
+        $display("========================================");
+        // First write known data via Stream Write
+        st_wr_p.addr = 5'h10;
+        for (int i = 0; i < 4; i++)
+            st_wr_p.data[i] = $urandom;
+        st_wr_p.cmd = 2'b11;
+        st_wr = new(apb_drv, sb, test_class_mbx, st_wr_p);
+        flush_mailbox(test_class_mbx);
+        st_wr.run_test();
+
+        // Then read back the same data
         st_rd_p.addr = 5'h10;
-        st_rd_p.data = '{16'h1122, 16'h3344, 16'h5566, 16'h7788};
-        st_rd_p.cmd = 2'b10;
+        st_rd_p.data = st_wr_p.data;            // expect same data as written
+        st_rd_p.cmd  = 2'b10;
         st_rd = new(apb_drv, sb, test_class_mbx, st_rd_p);
         flush_mailbox(test_class_mbx);
         st_rd.run_test();
 
-        // PSLVERR
+        // --------------------------------------------------
+        // PSLVERR — error protection, no data path
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: PSLVERR (Error Protection)");
+        $display("========================================");
         pslverr_test = new(apb_drv, sb, test_class_mbx);
         flush_mailbox(test_class_mbx);
         pslverr_test.run_test();
 
-        // Write Cycle
-        wr_p.addr = 5'h10; wr_p.data = 16'h0005; wr_p.cmd = 2'b01;
+        // --------------------------------------------------
+        // Write Cycle — fixed n=5, verify Fibonacci sum
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Write Cycle (Write + Read Fib)");
+        $display("========================================");
+        wr_p.addr = 5'h10;
+        wr_p.data = 16'h0005;                      // n=5, fib sum = 12
+        wr_p.cmd  = 2'b01;
         wr_cycle = new(apb_drv, sb, test_class_mbx, wr_p);
         flush_mailbox(test_class_mbx);
         wr_cycle.run_test();
 
-        // Stream Write Cycle
+        // --------------------------------------------------
+        // Stream Write Cycle — fixed n=1..4, verify Fibonacci sums
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Stream Write Cycle (Write + Read Fib)");
+        $display("========================================");
         st_wr_p.addr = 5'h10;
-        st_wr_p.data = '{16'h0001, 16'h0002, 16'h0003, 16'h0004};
-        st_wr_p.cmd = 2'b11;
+        st_wr_p.data = '{16'h0001, 16'h0002, 16'h0003, 16'h0004};  // fib sums: 1,2,4,7
+        st_wr_p.cmd  = 2'b11;
         st_wr_cycle = new(apb_drv, sb, test_class_mbx, st_wr_p);
         flush_mailbox(test_class_mbx);
         st_wr_cycle.run_test();
 
-        // Read Cycle
-        wr_p.addr = 5'h10; wr_p.data = 16'h0005; wr_p.cmd = 2'b01;
-        rd_p.addr = 5'h10; rd_p.data = 16'h0005; rd_p.cmd = 2'b00;
+        // --------------------------------------------------
+        // Read Cycle — fixed n=5, verify readback + Fibonacci sum
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Read Cycle (Write + Read + Read Fib)");
+        $display("========================================");
+        wr_p.addr = 5'h10;
+        wr_p.data = 16'h0005;                      // n=5
+        wr_p.cmd  = 2'b01;
+        rd_p.addr = 5'h10;
+        rd_p.data = 16'h0005;                      // expect same
+        rd_p.cmd  = 2'b00;
         rd_cycle = new(apb_drv, sb, test_class_mbx, wr_p, rd_p);
         flush_mailbox(test_class_mbx);
         rd_cycle.run_test();
 
-        // Stream Read Cycle
+        // --------------------------------------------------
+        // Stream Read Cycle — fixed n=1..4, verify readback + Fibonacci sums
+        // --------------------------------------------------
+        $display("\n========================================");
+        $display("  TEST: Stream Read Cycle (Write + Read + Read Fib)");
+        $display("========================================");
         st_wr_p.addr = 5'h10;
         st_wr_p.data = '{16'h0001, 16'h0002, 16'h0003, 16'h0004};
-        st_wr_p.cmd = 2'b11;
+        st_wr_p.cmd  = 2'b11;
         st_rd_p.addr = 5'h10;
         st_rd_p.data = '{16'h0001, 16'h0002, 16'h0003, 16'h0004};
-        st_rd_p.cmd = 2'b10;
+        st_rd_p.cmd  = 2'b10;
         st_rd_cycle = new(apb_drv, sb, test_class_mbx, st_wr_p, st_rd_p);
         flush_mailbox(test_class_mbx);
         st_rd_cycle.run_test();
