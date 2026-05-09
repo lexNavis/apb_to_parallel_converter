@@ -178,8 +178,11 @@ module parallel_master (
     // Combinational outputs — formed from state and counters
     // ============================================
     always_comb begin
+        // Default assignments — prevent latches
         ext_addr_o   = addr_i;
         ext_stream_o = wr_i[1];
+        ext_cmd_o    = 2'b00;
+        ext_data_o   = 8'b00;
 
         case (state)
             ADDR_PHASE: begin
@@ -203,12 +206,14 @@ module parallel_master (
                 ext_addr_o = stream_mode ? (addr_i + word_cnt) : addr_i;
                 // Hold command to keep slave in transaction context
                 ext_cmd_o  = wr_i[0] ? 2'b11 : 2'b10;
+                if (wr_i[0])
+                    ext_data_o = wdata_i[7:0];   // hold last byte for stability
             end
 
             default: begin                       // IDLE — all outputs to zero
-                ext_cmd_o  = 2'b0;
-                ext_addr_o = 8'b0;
-                ext_data_o = 8'b0;
+                ext_cmd_o  = 2'b00;
+                ext_addr_o = 8'b00;
+                ext_data_o = 8'b00;
             end
         endcase
     end
